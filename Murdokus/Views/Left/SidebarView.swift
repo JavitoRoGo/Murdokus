@@ -7,6 +7,7 @@ struct SidebarView: View {
 	@State private var suspects: Int = 5
 	@State private var isShowingSavedGames: Bool = false
 	@Environment(GridEngine.self) private var engine
+		@Environment(RulesEngine.self) private var rulesEngine
 	@Environment(SavedGamesStore.self) private var savedGamesStore
 	
     var body: some View {
@@ -38,6 +39,7 @@ struct SidebarView: View {
 				Button("Configurar") {
 					engine.showingSuspects = false
 					engine.handleTimer(.reset)
+					rulesEngine.clearRules()
 					engine.setupGameWith(rows: rows, columns: columns, suspectsNumber: suspects, colors: gridColors)
 				}
 				.buttonStyle(.bordered)
@@ -48,6 +50,7 @@ struct SidebarView: View {
 					suspects = 0
 					gridColors = 0
 					engine.handleTimer(.reset)
+					rulesEngine.clearRules()
 					engine.resetGame()
 				}
 			}
@@ -97,6 +100,7 @@ struct SidebarView: View {
 	private func load(_ game: SavedGame) {
 		guard let data = game.boardData else { return }
 		guard let snapshot = try? SavedGameSnapshot.decode(from: data) else { return }
+		rulesEngine.clearRules()
 		engine.loadSavedGame(snapshot, solveTime: game.solveTime)
 		engine.savedGameID = game.id
 	}
@@ -113,5 +117,6 @@ struct SidebarView: View {
 #Preview {
     SidebarView()
 		.environment(GridEngine())
+		.environment(RulesEngine())
 		.environment(SavedGamesStore.preview)
 }

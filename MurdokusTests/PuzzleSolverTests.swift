@@ -13,6 +13,7 @@ import SwiftUI
 @Suite("Pruebas del Solver de Reglas")
 struct PuzzleSolverTests {
 	let engine = GridEngine()
+	let rulesEngine = RulesEngine()
 	
 	// MARK: - Golden test
 	
@@ -73,7 +74,7 @@ struct PuzzleSolverTests {
 		engine.handleIntent(.changeColor(color: .red.opacity(0.3), row: 3, col: 4))
 		engine.handleIntent(.changeColor(color: .blue.opacity(0.3), row: 2, col: 5))
 		engine.handleIntent(.changeColor(color: .yellow.opacity(0.3), row: 0, col: 0))
-		engine.updateSuspectRulesText("""
+		rulesEngine.updateSuspectRulesText("""
 			A estaba junto a una planta
 			C estaba sobre una alfombra
 			B estaba al sur de C
@@ -81,14 +82,14 @@ struct PuzzleSolverTests {
 			E estaba en la zona roja
 			La víctima estaba en la zona azul
 			""")
-		engine.updateGeneralRulesText("Ningún sospechoso estaba junto a una estantería")
+		rulesEngine.updateGeneralRulesText("Ningún sospechoso estaba junto a una estantería")
 
-		await engine.validateRules()
+		await rulesEngine.validateRules(context: BoardContextBuilder.context(from: engine))
 
-		#expect(engine.rulesValidation == .valid)
-		#expect(engine.interpretationIssues.isEmpty)
-		#expect(engine.parsedRules.count == 6)
-		#expect(engine.generalParsedRules.count == 2)
+		#expect(rulesEngine.rulesValidation == .valid)
+		#expect(rulesEngine.interpretationIssues.isEmpty)
+		#expect(rulesEngine.parsedRules.count == 6)
+		#expect(rulesEngine.generalParsedRules.count == 2)
 	}
 
 	@Test("La composición de la captura del tablero deja una víctima única")
@@ -143,7 +144,7 @@ struct PuzzleSolverTests {
 			}
 		}
 
-		engine.updateSuspectRulesText("""
+		rulesEngine.updateSuspectRulesText("""
 			A estaba junto a una planta
 			B estaba al sur de C
 			C estaba sobre una alfombra
@@ -151,9 +152,9 @@ struct PuzzleSolverTests {
 			E estaba en la zona roja
 			No estaba junto a una estantería
 			""")
-		await engine.validateRules()
+		await rulesEngine.validateRules(context: BoardContextBuilder.context(from: engine))
 
-		#expect(engine.rulesValidation == .valid)
+		#expect(rulesEngine.rulesValidation == .valid)
 	}
 
 	// MARK: - Performance

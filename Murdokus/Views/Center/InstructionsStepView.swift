@@ -7,6 +7,7 @@ import SwiftUI
 
 struct InstructionsStepView: View {
     @Environment(GridEngine.self) private var engine
+    @Environment(RulesEngine.self) private var rulesEngine
 
     @State private var showingRulesEditor = false
     @State private var isShowingLegacyAlert = false
@@ -35,13 +36,13 @@ struct InstructionsStepView: View {
                 .buttonStyle(.bordered)
 
                 Button {
-                    if engine.rulesValidation == .valid {
+                    if rulesEngine.rulesValidation == .valid {
                         startGame()
                     } else {
                         showingRulesEditor = true
                     }
                 } label: {
-                    if engine.rulesValidation == .valid {
+                    if rulesEngine.rulesValidation == .valid {
                         Text("Comenzar")
                             .font(.largeTitle)
                     } else {
@@ -80,4 +81,5 @@ struct InstructionsStepView: View {
 #Preview {
     InstructionsStepView(onBack: {}, onSave: {})
         .environment(GridEngine())
+        .environment(RulesEngine())
 }

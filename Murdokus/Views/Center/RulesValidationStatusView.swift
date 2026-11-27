@@ -6,12 +6,12 @@
 import SwiftUI
 
 struct RulesValidationStatusView: View {
-    @Environment(GridEngine.self) private var engine
+    @Environment(RulesEngine.self) private var rulesEngine
 
     var body: some View {
         GroupBox("Estado de las reglas") {
             VStack(alignment: .leading, spacing: 8) {
-                switch engine.rulesValidation {
+                switch rulesEngine.rulesValidation {
                 case .none:
                     Text("Aún no hay reglas validadas.")
                         .font(.subheadline)
@@ -28,12 +28,12 @@ struct RulesValidationStatusView: View {
                     Text("Las reglas son contradictorias y no tienen solución.")
                         .font(.subheadline)
                 case .invalid:
-                    Text(engine.interpretationIssues.isEmpty
+                    Text(rulesEngine.interpretationIssues.isEmpty
                          ? "No se pudo completar la validación de las reglas."
                          : "No se han podido interpretar todas las reglas.")
                         .font(.subheadline)
-                    ForEach(engine.interpretationIssues.indices, id: \.self) { index in
-                        Text(engine.interpretationIssues[index].message)
+                    ForEach(rulesEngine.interpretationIssues.indices, id: \.self) { index in
+                        Text(rulesEngine.interpretationIssues[index].message)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -46,5 +46,5 @@ struct RulesValidationStatusView: View {
 
 #Preview {
     RulesValidationStatusView()
-        .environment(GridEngine())
+        .environment(RulesEngine())
 }

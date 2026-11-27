@@ -7,10 +7,11 @@ import SwiftUI
 
 struct RulesEditorView: View {
     @Environment(GridEngine.self) private var engine
+    @Environment(RulesEngine.self) private var rulesEngine
     @Environment(\.dismiss) private var dismiss
 
     private var isInterpreting: Bool {
-        engine.rulesValidation == .interpreting
+        rulesEngine.rulesValidation == .interpreting
     }
 
     var body: some View {
@@ -28,14 +29,14 @@ struct RulesEditorView: View {
                                 .foregroundStyle(.secondary)
 
                             TextEditor(text: Binding(
-                                get: { engine.suspectRulesText },
-                                set: { engine.updateSuspectRulesText($0) }
+                                get: { rulesEngine.suspectRulesText },
+                                set: { rulesEngine.updateSuspectRulesText($0) }
                             ))
                             .font(.body)
                             .frame(height: 110)
                             .disabled(isInterpreting)
                             .overlay(alignment: .topLeading) {
-                                if engine.suspectRulesText.isEmpty {
+                                if rulesEngine.suspectRulesText.isEmpty {
                                     Text("A estaba junto a una planta\nB estaba al sur de C")
                                         .foregroundStyle(.tertiary)
                                         .padding(.horizontal, 5)
@@ -54,14 +55,14 @@ struct RulesEditorView: View {
                                 .foregroundStyle(.secondary)
 
                             TextEditor(text: Binding(
-                                get: { engine.generalRulesText },
-                                set: { engine.updateGeneralRulesText($0) }
+                                get: { rulesEngine.generalRulesText },
+                                set: { rulesEngine.updateGeneralRulesText($0) }
                             ))
                             .font(.body)
                             .frame(height: 90)
                             .disabled(isInterpreting)
                             .overlay(alignment: .topLeading) {
-                                if engine.generalRulesText.isEmpty {
+                                if rulesEngine.generalRulesText.isEmpty {
                                     Text("Ningún sospechoso estaba junto a una estantería")
                                         .foregroundStyle(.tertiary)
                                         .padding(.horizontal, 5)
@@ -84,17 +85,17 @@ struct RulesEditorView: View {
 
             VStack(spacing: 12) {
                 Button("Interpretar y validar") {
-                    Task { await engine.validateRules() }
+                    Task { await rulesEngine.validateRules(context: BoardContextBuilder.context(from: engine)) }
                 }
                 .buttonStyle(.bordered)
                 .disabled(isInterpreting)
 
                 Button("Comenzar") {
-                    engine.startGameWithRules()
+                    engine.startGameSession()
                     dismiss()
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(engine.rulesValidation != .valid)
+                .disabled(rulesEngine.rulesValidation != .valid)
 
                 Button("Cancelar") {
                     dismiss()
@@ -113,4 +114,5 @@ struct RulesEditorView: View {
 #Preview {
     RulesEditorView()
         .environment(GridEngine())
+        .environment(RulesEngine())
 }

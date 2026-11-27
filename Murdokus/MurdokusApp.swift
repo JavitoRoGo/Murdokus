@@ -13,6 +13,7 @@ struct MurdokusApp: App {
 	private let modelContainer: ModelContainer
 	
 	@State private var engine = GridEngine()
+	@State private var rulesEngine = RulesEngine()
 	@State private var savedGamesStore: SavedGamesStore
 	
 	init() {
@@ -31,6 +32,7 @@ struct MurdokusApp: App {
 			ContentView()
 				.frame(minWidth: 1000, minHeight: 700)
 				.environment(engine)
+				.environment(rulesEngine)
 				.environment(savedGamesStore)
 				.colorScheme(.light)
 		}
