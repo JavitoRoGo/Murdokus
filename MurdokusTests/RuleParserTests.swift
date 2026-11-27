@@ -25,6 +25,22 @@ struct RuleParserTests {
 		#expect(result.issues.isEmpty, "sin issues de adyacencia")
 		#expect(result.generalRules.isEmpty, "sin generales de adyacencia")
 	}
+
+	@Test("Un campo multilínea interpreta una regla de sospechoso por línea")
+	func multilineSuspectRulesAreParsedIndividually() throws {
+		let context = BoardContext(rows: 0, columns: 0, cells: [], zones: [], suspects: ["A", "B", "C"])
+
+		let result = try parser.interpret(
+			text: "A estaba en la zona roja\nB estaba al sur de C",
+			context: context
+		)
+
+		#expect(result.rules == [
+			GameRule(person: .suspect("A"), target: .zone(ZoneID(index: 0, name: "rojo")), comparison: .equal, relation: .inZone),
+			GameRule(person: .suspect("B"), target: .person(.suspect("C")), comparison: .equal, relation: .southOf),
+		])
+		#expect(result.issues.isEmpty)
+	}
 	
 	@Test("Una regla negada debe marcar la comparación como no aplicable")
 	func negatedAdjacencyRuleUsesNotComparison() throws {
@@ -41,6 +57,24 @@ struct RuleParserTests {
 		#expect(result.rules.first?.comparison == .not, "comparacion")
 		#expect(result.rules.first?.relation == .adjacentTo, "relacion")
 		#expect(result.issues.isEmpty, "issues del parser")
+	}
+
+	@Test("Una condición negada de continuación conserva el sospechoso anterior")
+	func negatedContinuationInheritsPreviousSuspect() throws {
+		let context = BoardContext(rows: 0, columns: 0, cells: [], zones: [], suspects: ["E"])
+		let texts = [
+			"E estaba en la zona roja. No estaba junto a una estantería.",
+			"E estaba en la zona roja y no estaba junto a una estantería",
+		]
+
+		for text in texts {
+			let result = try parser.interpret(text: text, context: context)
+			#expect(result.rules == [
+				GameRule(person: .suspect("E"), target: .zone(ZoneID(index: 0, name: "rojo")), comparison: .equal, relation: .inZone),
+				GameRule(person: .suspect("E"), target: .element(.bookshelf), comparison: .not, relation: .adjacentTo),
+			])
+			#expect(result.issues.isEmpty)
+		}
 	}
 	
 	@Test("Una regla de posición relativa debe resolverse sobre el sospechoso referenciado")
@@ -240,5 +274,18 @@ struct RuleParserTests {
 		// Then
 		#expect(result.rules.isEmpty, "reglas vacias 2")
 		#expect(result.issues.contains { $0.kind == .invalidSuspect }, "issue de sospechoso")
+	}
+	
+	@Test("Una regla relativa con direcciones combinadas no interpretables debe reportar un issue")
+	func unresolvableCombinedRelativeRuleReportsIssue() throws {
+		// Given
+		let context = BoardContext(rows: 0, columns: 0, cells: [], zones: [], suspects: ["A", "B", "C"])
+		
+		// When
+		let result = try parser.interpret(text: "B estaba al noreste y al suroeste de C", context: context)
+		
+		// Then
+		#expect(result.rules.isEmpty, "reglas vacias de relacion")
+		#expect(result.issues.contains { $0.kind == .ambiguous }, "issue de relacion")
 	}
 }

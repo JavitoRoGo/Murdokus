@@ -24,28 +24,43 @@ struct DeterministicRuleParser: RuleInterpreter {
 	/// - Parameter text: The Spanish text describing the rules.
 	/// - Parameter context: The board context used to resolve zones and suspects.
 	/// - Returns: The interpreted rules, general rules and issues.
-	func interpret(text: String, context: BoardContext) throws -> InterpretedRules {
+		func interpret(text: String, context: BoardContext) throws -> InterpretedRules {
 		var rules: [GameRule] = []
 		var generalRules: [GeneralRule] = []
 		var issues: [RuleParseIssue] = []
-		
-		for rawSentence in text.components(separatedBy: ".") {
+		var previousPerson: RulePerson?
+
+		let sentences = text
+			.components(separatedBy: .newlines)
+			.flatMap { $0.components(separatedBy: ".") }
+			.flatMap { $0.components(separatedBy: ",") }
+		for rawSentence in sentences {
 			let sentence = normalize(rawSentence)
 			guard !sentence.isEmpty else { continue }
-			
+
 			if Self.isGeneralSentence(in: sentence) {
 				generalRules.append(contentsOf: Self.generalRules(in: sentence, issues: &issues))
-			} else if let rule = Self.personRule(in: sentence, context: context, issues: &issues) {
+				continue
+			}
+
+			for clause in Self.personRuleClauses(in: sentence) {
+				guard let rule = Self.personRule(
+					in: clause,
+					context: context,
+					inheritedPerson: previousPerson,
+					issues: &issues
+				) else { continue }
 				rules.append(rule)
-				if Self.isUnique(in: sentence), let element = Self.element(in: sentence, issues: &issues) {
+				previousPerson = rule.person
+				if Self.isUnique(in: clause), let element = Self.element(in: clause, issues: &issues) {
 					generalRules.append(.uniqueOn(element))
 				}
 			}
 		}
-		
+
 		return InterpretedRules(rules: rules, generalRules: generalRules, issues: issues)
 	}
-	
+
 	// MARK: - General sentences
 	
 	/// Indicates whether the sentence expresses a general rule instead of a
@@ -84,44 +99,72 @@ struct DeterministicRuleParser: RuleInterpreter {
 	}
 	
 	// MARK: - Person rules
+
+	/// Splits a person sentence when it adds a second, negated condition.
+	private static func personRuleClauses(in sentence: String) -> [String] {
+		guard let conjunction = sentence.range(of: " y no ") else { return [sentence] }
+		let firstClause = String(sentence[..<conjunction.lowerBound])
+		let negatedClause = "no " + sentence[conjunction.upperBound...]
+		return [firstClause, negatedClause]
+	}
 	
 	/// Builds the rule of the person described by the sentence, if any.
-	private static func personRule(in sentence: String, context: BoardContext, issues: inout [RuleParseIssue]) -> GameRule? {
-		guard let person = Self.person(in: sentence, context: context, issues: &issues) else { return nil }
-		
+	private static func personRule(
+		in sentence: String,
+		context: BoardContext,
+		inheritedPerson: RulePerson?,
+		issues: inout [RuleParseIssue]
+	) -> GameRule? {
+		guard let person = Self.person(in: sentence, context: context, inheritedPerson: inheritedPerson, issues: &issues) else { return nil }
+
+		if sentence.contains("esquina") {
+			return GameRule(person: person, target: .zoneCorner, comparison: Self.negated(in: sentence) ? .not : .equal, relation: .zoneCorner)
+		}
+
+		if let edge = Self.boardEdge(in: sentence) {
+			return GameRule(person: person, target: .edge(edge), comparison: Self.negated(in: sentence) ? .not : .equal, relation: .onEdge)
+		}
+
 		if let zone = Self.zone(in: sentence, issues: &issues) {
 			return GameRule(person: person, target: .zone(zone), comparison: Self.negated(in: sentence) ? .not : .equal, relation: .inZone)
 		}
-		
+
 		if let element = Self.element(in: sentence, issues: &issues) {
 			let relation: RuleRelation = Self.isOn(in: sentence) ? .on : .adjacentTo
 			return GameRule(person: person, target: .element(element), comparison: Self.negated(in: sentence) ? .not : .equal, relation: relation)
 		}
-		
+
 		if let referenced = Self.referencedPerson(in: sentence, context: context, issues: &issues) {
-			let relation: RuleRelation = Self.relativeRelation(in: sentence) ?? .southOf
+			if sentence.contains(" con ") {
+				return GameRule(person: person, target: .person(referenced), comparison: Self.negated(in: sentence) ? .not : .equal, relation: .sameZone)
+			}
+			guard let relation = Self.relativeRelation(in: sentence) else {
+				issues.append(RuleParseIssue(kind: .ambiguous, message: "No se pudo interpretar la relación de la regla: \\(sentence)"))
+				return nil
+			}
 			return GameRule(person: person, target: .person(referenced), comparison: Self.negated(in: sentence) ? .not : .equal, relation: relation)
 		}
-		
+
 		issues.append(RuleParseIssue(kind: .unknownText, message: "No se pudo interpretar la regla: \(sentence)"))
 		return nil
 	}
-	
-	/// Resolves the person the sentence refers to.
-	private static func person(in sentence: String, context: BoardContext, issues: inout [RuleParseIssue]) -> RulePerson? {
+
+		/// Resolves the person the sentence refers to.
+	private static func person(in sentence: String, context: BoardContext, inheritedPerson: RulePerson?, issues: inout [RuleParseIssue]) -> RulePerson? {
 		if sentence.contains("victima") { return .victim }
 		if let letter = Self.suspectLetter(in: sentence) {
 			if context.suspects.contains(letter) { return .suspect(letter) }
 			issues.append(RuleParseIssue(kind: .invalidSuspect, message: "El sospechoso \(letter) no existe en el contexto."))
 			return nil
 		}
+		if sentence.hasPrefix("no "), let inheritedPerson { return inheritedPerson }
 		issues.append(RuleParseIssue(kind: .unknownText, message: "No se pudo identificar la persona en la regla: \(sentence)"))
 		return nil
 	}
 	
 	/// Extracts the suspect letter the sentence refers to.
 	private static func suspectLetter(in sentence: String) -> String? {
-		guard let regex = try? NSRegularExpression(pattern: "\\b([a-z])\\b") else { return nil }
+		guard let regex = try? NSRegularExpression(pattern: "^([a-z])\\b") else { return nil }
 		let range = NSRange(location: 0, length: sentence.utf16.count)
 		guard let match = regex.firstMatch(in: sentence, range: range) else { return nil }
 		return String((sentence as NSString).substring(with: match.range(at: 1))).uppercased()
@@ -142,6 +185,7 @@ struct DeterministicRuleParser: RuleInterpreter {
 			"encima de (?:una|el|la) ([a-z]+)",
 			"sentada en (?:una|el|la) ([a-z]+)",
 			"(?:junto a|al lado de) (?:una|el|la) ([a-z]+)",
+			"en (?:una|el|la) ([a-z]+)",
 		]
 		for pattern in patterns {
 			guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
@@ -152,22 +196,27 @@ struct DeterministicRuleParser: RuleInterpreter {
 		}
 		return nil
 	}
-	
-	/// Resolves the referenced person of a relative rule such as `"B al sur de C"`.
+
+		/// Resolves the referenced person of a relative rule such as `"B al sur de C"`.
 	private static func referencedPerson(in sentence: String, context: BoardContext, issues: inout [RuleParseIssue]) -> RulePerson? {
-		guard let regex = try? NSRegularExpression(pattern: Self.relativeRulePattern) else { return nil }
-		let range = NSRange(location: 0, length: sentence.utf16.count)
-		guard let match = regex.firstMatch(in: sentence, range: range) else { return nil }
-		guard match.range(at: 3).location != NSNotFound else { return nil }
-		let letter = String((sentence as NSString).substring(with: match.range(at: 3))).uppercased()
-		guard context.suspects.contains(letter) else {
-			issues.append(RuleParseIssue(kind: .invalidSuspect, message: "El sospechoso \(letter) no existe en el contexto."))
-			return nil
+		let patterns = ["\\bcon ([a-z])\\b", Self.relativeRulePattern]
+		for pattern in patterns {
+			guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
+			let range = NSRange(location: 0, length: sentence.utf16.count)
+			guard let match = regex.firstMatch(in: sentence, range: range) else { continue }
+			let letterRange = pattern == Self.relativeRulePattern ? match.range(at: 3) : match.range(at: 1)
+			guard letterRange.location != NSNotFound else { continue }
+			let letter = String((sentence as NSString).substring(with: letterRange)).uppercased()
+			guard context.suspects.contains(letter) else {
+				issues.append(RuleParseIssue(kind: .invalidSuspect, message: "El sospechoso \\(letter) no existe en el contexto."))
+				return nil
+			}
+			return .suspect(letter)
 		}
-		return .suspect(letter)
+		return nil
 	}
-	
-	/// Extracts the relative relation of a sentence, if present.
+
+			/// Extracts the relative relation of a sentence, if present.
 	private static func relativeRelation(in sentence: String) -> RuleRelation? {
 		guard let regex = try? NSRegularExpression(pattern: Self.relativeRulePattern) else { return nil }
 		let range = NSRange(location: 0, length: sentence.utf16.count)
@@ -215,9 +264,26 @@ struct DeterministicRuleParser: RuleInterpreter {
 		}
 	}
 	
+	/// Resolves the row or column edge described by a rule.
+	private static func boardEdge(in sentence: String) -> BoardEdge? {
+		if sentence.contains("primera columna") || sentence.contains("columna izquierda") || sentence.contains("columna mas a la izquierda") {
+			return .firstColumn
+		}
+		if sentence.contains("ultima columna") || sentence.contains("columna derecha") || sentence.contains("columna mas a la derecha") || sentence.contains("columna de indice mas alto") {
+			return .lastColumn
+		}
+		if sentence.contains("fila superior") || sentence.contains("fila de arriba") || sentence.contains("primera fila") {
+			return .firstRow
+		}
+		if sentence.contains("fila inferior") || sentence.contains("fila de abajo") || sentence.contains("ultima fila") {
+			return .lastRow
+		}
+		return nil
+	}
+
 	/// Indicates whether the person was placed on an element.
 	private static func isOn(in sentence: String) -> Bool {
-		sentence.contains("sobre") || sentence.contains("encima de") || sentence.contains("sentada en")
+		sentence.contains("sobre") || sentence.contains("encima de") || sentence.contains("sentada en") || sentence.contains(" en ")
 	}
 	
 	/// Indicates whether the sentence expresses a negation.

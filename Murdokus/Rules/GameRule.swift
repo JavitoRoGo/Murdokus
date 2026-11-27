@@ -43,6 +43,14 @@ struct RulePerson: Sendable, Equatable, Hashable, Codable {
 	}
 }
 
+/// A board edge that a person may occupy.
+enum BoardEdge: Sendable, Equatable, Hashable, Codable {
+	case firstRow
+	case lastRow
+	case firstColumn
+	case lastColumn
+}
+
 /// The subject of a person rule.
 enum RuleTarget: Sendable, Equatable, Hashable, Codable {
 	
@@ -54,6 +62,12 @@ enum RuleTarget: Sendable, Equatable, Hashable, Codable {
 	
 	/// The person the subject refers to, used for relative rules such as `"B al sur de C"`.
 	case person(RulePerson)
+
+	/// Any cell that forms a corner of a painted zone.
+	case zoneCorner
+
+	/// A named edge of the board.
+	case edge(BoardEdge)
 }
 
 /// The relation between a person and the subject of the rule.
@@ -67,6 +81,15 @@ enum RuleRelation: Sendable, Equatable, Hashable, Codable {
 	
 	/// The person must be placed in the subject zone.
 	case inZone
+
+	/// The person must be placed in the same zone as the referenced person.
+	case sameZone
+
+	/// The person must occupy a corner cell of a painted zone.
+	case zoneCorner
+
+	/// The person must be placed on the given board edge.
+	case onEdge
 	
 	/// The person must be placed south of the subject person.
 	case southOf

@@ -25,11 +25,40 @@ struct RuleEvaluator {
 		return persons
 	}
 	
-	/// Returns whether the comparison holds for the given satisfaction flag.
+	/// Returns whether the comparison between the actual value and the expected value holds.
+	///
+	/// The comparison is applied over the actual value and the expected value, so numeric
+	/// thresholds such as the expected count of suspects are taken into account.
+	///
+	/// - Parameters:
+	///   - comparison: The comparison between the actual value and the expected value.
+	///   - actual: The actual value to compare, such as the number of suspects placed in a zone.
+	///   - expected: The expected value, such as the required number of suspects in a zone.
+	/// - Returns: `true` when the comparison holds; otherwise, `false`.
+	static func comparisonHolds(comparison: RuleComparison, actual: Int, expected: Int) -> Bool {
+		switch comparison {
+		case .equal:
+			return actual == expected
+		case .atLeast:
+			return actual >= expected
+		case .atMost:
+			return actual <= expected
+		case .not:
+			return actual != expected
+		}
+	}
+	
+	/// Returns whether the satisfaction flag of a binary relation satisfies the comparison.
+	///
+	/// A relational rule is reduced over the boolean satisfaction of its relation, because a
+	/// single person placement expresses a single relational fact. Threshold comparisons such
+	/// as `.atLeast` or `.atMost` are resolved over that single occurrence: an "at least" threshold
+	/// requires the fact to hold, while an "at most" threshold is satisfied because a single
+	/// placement can never exceed a maximum of one occurrence.
 	///
 	/// - Parameters:
 	///   - comparison: The comparison between the satisfaction of the relation and the expected value.
-	///   - holds: The satisfaction flag of the evaluated relation or count.
+	///   - holds: The satisfaction flag of the evaluated relation.
 	/// - Returns: `true` when the comparison holds; otherwise, `false`.
 	static func comparisonHolds(comparison: RuleComparison, holds: Bool) -> Bool {
 		switch comparison {
@@ -38,7 +67,7 @@ struct RuleEvaluator {
 		case .atLeast:
 			return holds
 		case .atMost:
-			return holds
+			return true
 		case .not:
 			return !holds
 		}
@@ -78,18 +107,7 @@ struct RuleEvaluator {
 				guard occupants == 1 else { return false }
 			case .countInZone(let zone, let number, let comparison):
 				let count = Self.suspectsInZone(zone, context: context, assignment: assignment, persons: persons)
-				let holds: Bool
-				switch comparison {
-				case .equal:
-					holds = count == number
-				case .atLeast:
-					holds = count >= number
-				case .atMost:
-					holds = count <= number
-				case .not:
-					holds = count != number
-				}
-				if !Self.comparisonHolds(comparison: comparison, holds: holds) { return false }
+				if !Self.comparisonHolds(comparison: comparison, actual: count, expected: number) { return false }
 			case .noneOfElements(let elements):
 				for person in persons where !person.isVictim {
 					if let cell = assignment[person], Self.suspectIsAdjacent(to: elements, cell: cell, context: context) {
@@ -147,31 +165,70 @@ struct RuleEvaluator {
 				return isAdjacent(to: element, at: personCell, context: context)
 			case .zone(let zone):
 				return context.cells[personCell.row][personCell.col].zone == zone
-			case .person:
+			case .person, .zoneCorner, .edge:
 				return nil
 			}
+		case .sameZone:
+			guard case .person(let referenced) = rule.target else { return false }
+			guard let referencedCell = assignment[referenced] else { return nil }
+			guard let personZone = context.cells[personCell.row][personCell.col].zone,
+				  let referencedZone = context.cells[referencedCell.row][referencedCell.col].zone else { return false }
+			return personZone == referencedZone
+		case .zoneCorner:
+			guard case .zoneCorner = rule.target else { return false }
+			return Self.isZoneCorner(personCell, context: context)
+		case .onEdge:
+			guard case .edge(let edge) = rule.target else { return false }
+			return Self.isOnEdge(edge, cell: personCell, context: context)
 		case .southOf, .northOf, .eastOf, .westOf, .northeastOf, .northwestOf, .southeastOf, .southwestOf:
 			guard case .person(let referenced) = rule.target else { return nil }
 			guard let referencedCell = assignment[referenced] else { return nil }
 			return relativeRelationHolds(relation, personCell: personCell, referencedCell: referencedCell)
 		}
 	}
-	
-	/// The relation that a person rule assumes when none was explicitly provided.
+
+		/// The relation that a person rule assumes when none was explicitly provided.
 	///
 	/// - Parameter rule: The person-scoped rule being evaluated.
 	/// - Returns: The default relation derived from the subject of the rule.
 	private static func defaultRelation(for rule: GameRule) -> RuleRelation {
 		switch rule.target {
-		case .element:
-			return .on
-		case .zone:
-			return .inZone
-		case .person:
-			return .southOf
+		case .element: return .on
+		case .zone: return .inZone
+		case .person: return .southOf
+		case .zoneCorner: return .zoneCorner
+		case .edge: return .onEdge
 		}
 	}
-	
+
+		/// Returns whether a cell lies on the specified edge of the board.
+	private static func isOnEdge(_ edge: BoardEdge, cell: CellKey, context: BoardContext) -> Bool {
+		switch edge {
+		case .firstRow: return cell.row == 0
+		case .lastRow: return cell.row == context.rows - 1
+		case .firstColumn: return cell.col == 0
+		case .lastColumn: return cell.col == context.columns - 1
+		}
+	}
+
+	/// Returns whether a cell forms a corner of its painted zone.
+	private static func isZoneCorner(_ cell: CellKey, context: BoardContext) -> Bool {
+		guard let zone = context.cells[cell.row][cell.col].zone else { return false }
+		let cornerDirections = [((-1, 0), (0, -1)), ((-1, 0), (0, 1)), ((1, 0), (0, -1)), ((1, 0), (0, 1))]
+		return cornerDirections.contains { first, second in
+			isOutsideZone(first, from: cell, zone: zone, context: context)
+				&& isOutsideZone(second, from: cell, zone: zone, context: context)
+		}
+	}
+
+	/// Returns whether a neighboring cell is outside a zone or beyond the board.
+	private static func isOutsideZone(_ direction: (Int, Int), from cell: CellKey, zone: ZoneID, context: BoardContext) -> Bool {
+		let row = cell.row + direction.0
+		let col = cell.col + direction.1
+		guard row >= 0, row < context.rows, col >= 0, col < context.columns else { return true }
+		return context.cells[row][col].zone != zone
+	}
+
 	/// Indicates whether the person placed in the cell is positioned in the given relative direction.
 	///
 	/// - Parameters:
@@ -197,7 +254,7 @@ struct RuleEvaluator {
 			return personCell.row > referencedCell.row && personCell.col > referencedCell.col
 		case .southwestOf:
 			return personCell.row > referencedCell.row && personCell.col < referencedCell.col
-		case .adjacentTo, .on, .inZone:
+		case .adjacentTo, .on, .inZone, .sameZone, .zoneCorner, .onEdge:
 			return false
 		}
 	}

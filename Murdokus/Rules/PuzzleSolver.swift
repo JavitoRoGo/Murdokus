@@ -73,12 +73,6 @@ private enum SearchOutcome {
 	/// The search must keep exploring the remaining candidates.
 	case keepSearching
 	
-	/// The puzzle admits a unique victim; the associated values are its cell and placements.
-	case uniqueVictim(CellKey, [String: CellKey])
-	
-	/// The puzzle admits more than one victim cell.
-	case multipleVictimCells(Set<CellKey>)
-	
 	/// The puzzle rules are contradictory, so no placement is valid.
 	case noSolution
 	
@@ -122,10 +116,10 @@ private final class BacktrackingSolver {
 	/// The number of search nodes explored so far.
 	private var nodeCount = 0
 	
-	/// The victim cell of the first solution found, if any.
-	private var firstVictimCell: CellKey?
+	/// The victim cells found across all valid assignments.
+	private var victimCells: Set<CellKey> = []
 	
-	/// The placements of the suspects of the first solution found, if any.
+	/// The placements of the first valid assignment, used when the victim is unique.
 	private var firstPlacements: [String: CellKey] = [:]
 	
 	/// Creates a solver for the given board context and rules.
@@ -148,17 +142,20 @@ private final class BacktrackingSolver {
 	func run() -> SolverResult {
 		domains = Self.domains(context: context, persons: persons)
 		assignment = [:]
-		firstVictimCell = nil
+		victimCells = []
 		firstPlacements = [:]
 		switch search() {
 		case .keepSearching:
-			// The whole search space was explored after the first solution was found.
-			if let first = firstVictimCell { return .uniqueVictim(first, firstPlacements) }
-			return .noSolution
-		case .uniqueVictim(let victimCell, let placements):
-			return .uniqueVictim(victimCell, placements)
-		case .multipleVictimCells(let cells):
-			return .multipleVictimCells(cells)
+			// A complete search is required before uniqueness can be established.
+			switch victimCells.count {
+			case 0:
+				return .noSolution
+			case 1:
+				guard let victimCell = victimCells.first else { return .noSolution }
+				return .uniqueVictim(victimCell, firstPlacements)
+			default:
+				return .multipleVictimCells(victimCells)
+			}
 		case .noSolution:
 			return .noSolution
 		case .tooComplex:
@@ -213,33 +210,24 @@ private final class BacktrackingSolver {
 			switch outcome {
 			case .keepSearching:
 				continue
-			case .uniqueVictim:
-				// The subtree was exhausted after its first solution, so the parent must
-				// keep exploring the remaining candidates looking for further solutions.
-				continue
-			case .multipleVictimCells(let cells):
-				return .multipleVictimCells(cells)
 			case .noSolution:
 				continue
 			case .tooComplex:
 				return .tooComplex
 			}
 		}
-		if let first = firstVictimCell { return .uniqueVictim(first, firstPlacements) }
-		return .noSolution
+		return .keepSearching
 	}
 	
 	/// Validates the complete assignment and decides the outcome for the reached solution.
 	private func evaluateFullAssignment() -> SearchOutcome {
 		guard isValidFullAssignment() else { return .noSolution }
 		guard let victimCell = assignment[RulePerson.victim] else { return .noSolution }
-		if let first = firstVictimCell {
-			if victimCell != first { return .multipleVictimCells([first, victimCell]) }
-			// The victim cell repeats, so the search keeps looking for another solution.
-			return .keepSearching
+		let isFirstSolution = victimCells.isEmpty
+		victimCells.insert(victimCell)
+		if isFirstSolution {
+			firstPlacements = Self.placements(of: victimCell, assignment: assignment, persons: persons)
 		}
-		firstVictimCell = victimCell
-		firstPlacements = Self.placements(of: victimCell, assignment: assignment, persons: persons)
 		return .keepSearching
 	}
 	

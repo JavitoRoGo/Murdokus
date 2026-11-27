@@ -9,6 +9,7 @@ import Testing
 import SwiftUI
 @testable import Murdokus
 
+@MainActor
 @Suite("Pruebas del Motor de Cuadrícula (GridEngine)")
 struct GridEngineTests {
 	let engine = GridEngine()

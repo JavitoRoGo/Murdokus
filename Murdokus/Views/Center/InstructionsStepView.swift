@@ -2,53 +2,82 @@
 //  InstructionsStepView.swift
 //  Murdokus
 //
-//  Created by Javier Rodríguez Gómez on 19/10/2026.
-//
 
 import SwiftUI
 
 struct InstructionsStepView: View {
-	@Environment(GridEngine.self) private var engine
-	
-	let onBack: () -> Void
-	let onSave: () -> Void
-	
-	var body: some View {
-		VStack(spacing: 20) {
-			Text("Introduce aquí las reglas para los sospechosos")
-				.font(.title)
-				.multilineTextAlignment(.center)
-			
-			// TODO: Add the static instructions content in a future iteration.
-			
-			VStack(spacing: 12) {
-				Button("Atrás") {
-					onBack()
-				}
-				.buttonStyle(.bordered)
-				
-				Button("Guardar partida") {
-					onSave()
-				}
-				.buttonStyle(.bordered)
-				
-				Button {
-					withAnimation {
-						engine.activePaintColor = nil
-						engine.handleTimer(.start)
-						engine.showingSuspects = true
-					}
-				} label: {
-					Text("Comenzar")
-						.font(.largeTitle)
-				}
-				.buttonStyle(.borderedProminent)
-			}
-		}
-	}
+    @Environment(GridEngine.self) private var engine
+
+    @State private var showingRulesEditor = false
+    @State private var isShowingLegacyAlert = false
+
+    let onBack: () -> Void
+    let onSave: () -> Void
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Text("Reglas del misterio")
+                .font(.title)
+                .multilineTextAlignment(.center)
+
+            RulesValidationStatusView()
+                .padding(.horizontal)
+
+            VStack(spacing: 12) {
+                Button("Atrás") {
+                    onBack()
+                }
+                .buttonStyle(.bordered)
+
+                Button("Guardar partida") {
+                    onSave()
+                }
+                .buttonStyle(.bordered)
+
+                Button {
+                    if engine.rulesValidation == .valid {
+                        startGame()
+                    } else {
+                        showingRulesEditor = true
+                    }
+                } label: {
+                    if engine.rulesValidation == .valid {
+                        Text("Comenzar")
+                            .font(.largeTitle)
+                    } else {
+                        Text("Añadir o corregir reglas")
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+
+                Button("Comenzar sin reglas") {
+                    isShowingLegacyAlert = true
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+        .sheet(isPresented: $showingRulesEditor) {
+            RulesEditorView()
+        }
+        .alert("Comenzar sin reglas", isPresented: $isShowingLegacyAlert) {
+            Button("Comenzar", role: .destructive) { startGame() }
+            Button("Cancelar", role: .cancel) {}
+        } message: {
+            Text("Puedes comenzar a jugar sin validar reglas.")
+        }
+    }
+
+    /// Starts the game session, activating the suspect placement flow.
+    private func startGame() {
+        withAnimation {
+            engine.activePaintColor = nil
+            engine.handleTimer(.start)
+            engine.showingSuspects = true
+        }
+    }
 }
 
 #Preview {
-	InstructionsStepView(onBack: {}, onSave: {})
-		.environment(GridEngine())
+    InstructionsStepView(onBack: {}, onSave: {})
+        .environment(GridEngine())
 }
