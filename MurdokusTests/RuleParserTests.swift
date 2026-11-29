@@ -182,30 +182,15 @@ struct RuleParserTests {
 		#expect(result.issues.isEmpty, "sin issues de zona negada")
 	}
 	
-	@Test("Una regla sobre la víctima debe construirse con la persona víctima")
-	func victimRuleFromText() throws {
-		// Given
+	@Test("Las reglas cuyo sujeto es la víctima se rechazan")
+	func victimSubjectRulesAreRejected() throws {
 		let context = BoardContext(rows: 0, columns: 0, cells: [], zones: [], suspects: ["A", "B", "C", "D", "E"])
-		
-		// When
-		let result = try parser.interpret(text: "La victima estaba en la zona azul", context: context)
-		
-		// Then
-		#expect(result.rules == [GameRule(person: .victim, target: .zone(ZoneID(index: 1, name: "azul")), comparison: .equal, relation: .inZone)], "regla de victima")
-		#expect(result.issues.isEmpty, "sin issues de victima")
-	}
-	
-	@Test("Una regla con mayúsculas y acentos debe normalizarse correctamente")
-	func normalizedVictimZoneRuleUsesEqualComparison() throws {
-		// Given
-		let context = BoardContext(rows: 0, columns: 0, cells: [], zones: [], suspects: ["A", "B", "C", "D", "E"])
-		
-		// When
-		let result = try parser.interpret(text: "LA VÍCTIMA ESTABA EN LA ZONA AZUL", context: context)
-		
-		// Then
-		#expect(result.rules == [GameRule(person: .victim, target: .zone(ZoneID(index: 1, name: "azul")), comparison: .equal, relation: .inZone)], "regla normalizada")
-		#expect(result.issues.isEmpty, "sin issues de regla normalizada")
+
+		for text in ["La victima estaba en la zona azul", "LA VÍCTIMA ESTABA EN LA ZONA AZUL"] {
+			let result = try parser.interpret(text: text, context: context)
+			#expect(result.rules.isEmpty)
+			#expect(result.issues.contains { $0.kind == .unknownText })
+		}
 	}
 	
 	@Test("La regla de conteo general debe interpretarse desde el texto")

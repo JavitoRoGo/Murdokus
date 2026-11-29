@@ -151,7 +151,6 @@ struct DeterministicRuleParser: RuleInterpreter {
 
 		/// Resolves the person the sentence refers to.
 	private static func person(in sentence: String, context: BoardContext, inheritedPerson: RulePerson?, issues: inout [RuleParseIssue]) -> RulePerson? {
-		if sentence.contains("victima") { return .victim }
 		if let letter = Self.suspectLetter(in: sentence) {
 			if context.suspects.contains(letter) { return .suspect(letter) }
 			issues.append(RuleParseIssue(kind: .invalidSuspect, message: "El sospechoso \(letter) no existe en el contexto."))

@@ -100,9 +100,10 @@ struct SidebarView: View {
 	private func load(_ game: SavedGame) {
 		guard let data = game.boardData else { return }
 		guard let snapshot = try? SavedGameSnapshot.decode(from: data) else { return }
-		rulesEngine.clearRules()
 		engine.loadSavedGame(snapshot, solveTime: game.solveTime)
 		engine.savedGameID = game.id
+		rulesEngine.restoreRules(from: snapshot)
+		Task { await rulesEngine.validateRules(context: BoardContextBuilder.context(from: engine)) }
 	}
 
 	/// Formats a solve time in seconds as a `mm:ss` string.

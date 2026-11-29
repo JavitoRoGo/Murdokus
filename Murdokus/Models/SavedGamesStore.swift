@@ -35,13 +35,7 @@ final class SavedGamesStore {
 	@discardableResult
 	func save(_ game: SavedGame) throws -> SavedGame {
 		let games = (try? modelContext.fetch(FetchDescriptor<SavedGame>())) ?? []
-		let existing = games.first {
-			$0.rows == game.rows &&
-			$0.columns == game.columns &&
-			$0.colors == game.colors &&
-			$0.suspectsNumber == game.suspectsNumber &&
-			$0.boardData == game.boardData
-		}
+		let existing = games.first { matchesConfiguration($0, game) }
 
 		if let existing {
 			existing.name = game.name
@@ -66,6 +60,39 @@ final class SavedGamesStore {
 		modelContext.insert(newGame)
 		try modelContext.save()
 		return newGame
+	}
+
+	/// Compares saved configurations using decoded board content and authored rule texts.
+	private func matchesConfiguration(_ lhs: SavedGame, _ rhs: SavedGame) -> Bool {
+		guard lhs.rows == rhs.rows,
+			  lhs.columns == rhs.columns,
+			  lhs.colors == rhs.colors,
+			  lhs.suspectsNumber == rhs.suspectsNumber else {
+			return false
+		}
+
+		let leftSnapshot = lhs.boardData.flatMap { try? SavedGameSnapshot.decode(from: $0) }
+		let rightSnapshot = rhs.boardData.flatMap { try? SavedGameSnapshot.decode(from: $0) }
+		guard var leftSnapshot, var rightSnapshot else {
+			return lhs.boardData == nil && rhs.boardData == nil
+		}
+
+		let leftRules = leftSnapshot.rules
+		let rightRules = rightSnapshot.rules
+		leftSnapshot.rules = nil
+		rightSnapshot.rules = nil
+
+		let encoder = JSONEncoder()
+		encoder.outputFormatting = [.sortedKeys]
+		guard let leftBoard = try? encoder.encode(leftSnapshot),
+			  let rightBoard = try? encoder.encode(rightSnapshot),
+			  leftBoard == rightBoard else {
+			return false
+		}
+
+		return (leftRules?.suspectRuleTexts ?? [:]) == (rightRules?.suspectRuleTexts ?? [:]) &&
+			(leftRules?.generalRulesText.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") ==
+				(rightRules?.generalRulesText.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
 	}
 
 	/// Returns the saved game that uses the given name, if any.

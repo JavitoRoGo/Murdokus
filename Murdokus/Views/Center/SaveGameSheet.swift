@@ -13,6 +13,7 @@ import SwiftUI
 /// that has not been saved yet can be named and stored with its solve time.
 struct SaveGameSheet: View {
 	@Environment(GridEngine.self) private var engine
+	@Environment(RulesEngine.self) private var rulesEngine
 	@Environment(SavedGamesStore.self) private var savedGamesStore
 	@Environment(\.dismiss) private var dismiss
 
@@ -23,6 +24,7 @@ struct SaveGameSheet: View {
 
 	@State private var showingOverwriteAlert = false
 	@State private var pendingSavedGame: SavedGame?
+	@State private var saveErrorMessage: String?
 
 	/// Initializes the sheet with the given game name binding and optional solve time.
 	init(saveGameName: Binding<String>, solveTime: TimeInterval? = nil) {
@@ -55,13 +57,34 @@ struct SaveGameSheet: View {
 		.padding(20)
 		.frame(minWidth: 320)
 		.background(Color(NSColor.windowBackgroundColor))
-		.alert("El nombre ya existe", isPresented: $showingOverwriteAlert) {
-			Button("Sí, sobrescribir") {
-				saveOverwrite()
+		.alert(
+			saveErrorMessage == nil ? "El nombre ya existe" : "No se pudo guardar",
+			isPresented: Binding(
+				get: { showingOverwriteAlert || saveErrorMessage != nil },
+				set: { isPresented in
+					if !isPresented {
+						showingOverwriteAlert = false
+						saveErrorMessage = nil
+					}
+				}
+			)
+		) {
+			if saveErrorMessage == nil {
+				Button("Sí, sobrescribir") {
+					saveOverwrite()
+				}
+				Button("No", role: .cancel) {}
+			} else {
+				Button("Aceptar", role: .cancel) {
+					saveErrorMessage = nil
+				}
 			}
-			Button("No", role: .cancel) {}
 		} message: {
-			Text("Ya existe una partida guardada con el nombre \"\(pendingSavedGame?.name ?? saveGameName)\". ¿Quieres sobrescribirla con los datos actuales?")
+			if let saveErrorMessage {
+				Text(saveErrorMessage)
+			} else {
+				Text("Ya existe una partida guardada con el nombre \"\(pendingSavedGame?.name ?? saveGameName)\". ¿Quieres sobrescribirla con los datos actuales?")
+			}
 		}
 	}
 
@@ -70,7 +93,13 @@ struct SaveGameSheet: View {
 		let trimmedName = saveGameName.trimmingCharacters(in: .whitespacesAndNewlines)
 		guard !trimmedName.isEmpty else { return }
 
-		let snapshot = engine.boardSnapshot()
+		var snapshot = engine.boardSnapshot()
+		do {
+			snapshot.rules = try rulesEngine.rulesSnapshot()
+		} catch {
+			saveErrorMessage = error.localizedDescription
+			return
+		}
 
 		let savedGame = SavedGame()
 		savedGame.name = trimmedName
@@ -80,7 +109,12 @@ struct SaveGameSheet: View {
 		savedGame.colors = snapshot.colors
 		savedGame.suspectsNumber = snapshot.suspectsNumber
 		savedGame.solveTime = solveTime
-		savedGame.boardData = try? SavedGameSnapshot.encode(snapshot)
+		do {
+			savedGame.boardData = try SavedGameSnapshot.encode(snapshot)
+		} catch {
+			saveErrorMessage = error.localizedDescription
+			return
+		}
 
 		if savedGamesStore.savedGame(named: trimmedName) != nil {
 			pendingSavedGame = savedGame
@@ -92,6 +126,7 @@ struct SaveGameSheet: View {
 			let saved = try savedGamesStore.save(savedGame)
 			engine.savedGameID = saved.id
 		} catch {
+			saveErrorMessage = error.localizedDescription
 			return
 		}
 
@@ -109,6 +144,7 @@ struct SaveGameSheet: View {
 				engine.savedGameID = existing.id
 			}
 		} catch {
+			saveErrorMessage = error.localizedDescription
 			return
 		}
 

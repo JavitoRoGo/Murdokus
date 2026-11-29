@@ -5,6 +5,20 @@
 
 import SwiftUI
 
+enum RulesSnapshotError: LocalizedError {
+	case duplicateSuspectRule(String)
+	case invalidRuleLine(String)
+
+	var errorDescription: String? {
+		switch self {
+		case .duplicateSuspectRule(let letter):
+			"Solo puede haber una regla para el sospechoso \(letter)."
+		case .invalidRuleLine(let line):
+			"Cada regla debe empezar por la letra de un sospechoso: \(line)"
+		}
+	}
+}
+
 /// The engine responsible for the rules editing and validation subsystem of Murdokus.
 ///
 /// `RulesEngine` owns the rule texts introduced by the player, the structured rules parsed
@@ -14,7 +28,7 @@ import SwiftUI
 @Observable
 final class RulesEngine {
 	
-	/// The text of the rules that refer to suspects or the victim.
+	/// The text of the rules that refer to suspects.
 	var suspectRulesText: String = ""
 	
 	/// The text of the general rules of the puzzle.
@@ -39,7 +53,7 @@ final class RulesEngine {
 	
 	/// Updates the suspect-rule text and clears validation derived from its previous value.
 	///
-	/// - Parameter text: The new text of the rules that refer to suspects or the victim.
+	/// - Parameter text: The new text of the rules that refer to suspects.
 	func updateSuspectRulesText(_ text: String) {
 		guard suspectRulesText != text else { return }
 		suspectRulesText = text
@@ -99,6 +113,10 @@ final class RulesEngine {
 					issues.append(RuleParseIssue(kind: .unknownText, message: "No se pudo interpretar el texto de las reglas: \(text)"))
 				}
 			}
+				if rules.contains(where: { $0.person.isVictim }) {
+					issues.append(RuleParseIssue(kind: .unknownText, message: "Las reglas deben referirse a un sospechoso, no a la víctima."))
+					rules.removeAll { $0.person.isVictim }
+				}
 			
 			let result = await issues.isEmpty
 			? PuzzleSolver.solve(context: context, rules: rules, generalRules: generalRules)
@@ -138,6 +156,62 @@ final class RulesEngine {
 		suspectRulesText = ""
 		generalRulesText = ""
 		parsedRules = []
+		generalParsedRules = []
+		interpretationIssues = []
+		rulesValidation = .none
+	}
+
+	// MARK: - Restoration
+
+	/// Builds the rules payload of the current game session.
+	///
+	/// - Returns: The rules payload, or `nil` when the player did not introduce any rule.
+	func rulesSnapshot() throws -> SavedGameRules? {
+		let generalText = generalRulesText.trimmingCharacters(in: .whitespacesAndNewlines)
+		var suspectTexts: [String: String] = [:]
+		let suspectParsedRules = parsedRules.filter { !$0.person.isVictim }
+
+		for rawLine in suspectRulesText.components(separatedBy: .newlines) {
+			let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+			guard !line.isEmpty else { continue }
+
+			guard let token = line.split(whereSeparator: \.isWhitespace).first,
+				  token.unicodeScalars.count == 1,
+				  let scalar = token.unicodeScalars.first,
+				  (65...90).contains(scalar.value) || (97...122).contains(scalar.value) else {
+				throw RulesSnapshotError.invalidRuleLine(line)
+			}
+
+			let letter = token.uppercased()
+			guard suspectTexts[letter] == nil else {
+				throw RulesSnapshotError.duplicateSuspectRule(letter)
+			}
+			suspectTexts[letter] = line
+		}
+
+		guard !suspectTexts.isEmpty || !generalText.isEmpty else { return nil }
+		return SavedGameRules(
+			suspectRuleTexts: suspectTexts,
+			generalRulesText: generalText,
+			parsedRules: suspectParsedRules.isEmpty ? nil : suspectParsedRules,
+			version: 1
+		)
+	}
+
+	/// Restores the rules state from the rules of a saved game snapshot.
+	///
+	/// - Parameter snapshot: The snapshot holding the rules to restore, if any.
+	func restoreRules(from snapshot: SavedGameSnapshot) {
+		guard let rules = snapshot.rules else {
+			clearRules()
+			return
+		}
+		let suspectTexts: [(String, String)] = rules.suspectRuleTexts
+			.map { ($0.key, $0.value) }
+			.sorted { $0.0 < $1.0 }
+		suspectRulesText = suspectTexts.map { $0.1 }.joined(separator: "\n")
+		generalRulesText = rules.generalRulesText
+		parsedRules = (rules.parsedRules ?? []).filter { !$0.person.isVictim }
 		generalParsedRules = []
 		interpretationIssues = []
 		rulesValidation = .none

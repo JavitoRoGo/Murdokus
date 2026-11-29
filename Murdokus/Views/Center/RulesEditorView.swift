@@ -24,7 +24,7 @@ struct RulesEditorView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     GroupBox("Reglas de sospechosos") {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Escribe una regla por línea e indica la letra del sospechoso. Puedes añadir reglas para la víctima.")
+                            Text("Escribe una regla por línea e indica la letra del sospechoso.")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
 

@@ -214,6 +214,70 @@ struct SavedGameCell: Codable {
 	var color: SavedGameColor
 }
 
+/// The rules of a saved game: the texts introduced by the player and their parsed structure.
+struct SavedGameRules: Codable {
+
+	/// One rule text per suspect, keyed by the suspect's capital letter.
+	var suspectRuleTexts: [String: String] = [:]
+
+	/// The general rules text of the saved game.
+	var generalRulesText: String = ""
+
+	/// The parsed person-scoped rules of the saved game, when they were validated.
+	var parsedRules: [GameRule]? = nil
+
+	/// The version of the saved rules format.
+	var version: Int = 1
+
+	init(
+		suspectRuleTexts: [String: String] = [:],
+		generalRulesText: String = "",
+		parsedRules: [GameRule]? = nil,
+		version: Int = 1
+	) {
+		self.suspectRuleTexts = suspectRuleTexts
+		self.generalRulesText = generalRulesText
+		self.parsedRules = parsedRules
+		self.version = version
+	}
+
+	private enum CodingKeys: String, CodingKey {
+		case suspectRuleTexts
+		case generalRulesText
+		case parsedRules
+		case version
+	}
+
+	init(from decoder: Decoder) throws {
+		let container = try decoder.container(keyedBy: CodingKeys.self)
+		suspectRuleTexts = try container.decodeIfPresent([String: String].self, forKey: .suspectRuleTexts) ?? [:]
+		generalRulesText = try container.decodeIfPresent(String.self, forKey: .generalRulesText) ?? ""
+		parsedRules = try container.decodeIfPresent([GameRule].self, forKey: .parsedRules)
+		version = try container.decodeIfPresent(Int.self, forKey: .version) ?? 1
+	}
+}
+
+extension SavedGameRules {
+
+	/// Encodes the rules into their JSON data representation.
+	///
+	/// - Parameter rules: The rules to encode.
+	/// - Returns: The JSON data of the rules.
+	static func encode(_ rules: SavedGameRules) throws -> Data {
+		let encoder = JSONEncoder()
+		return try encoder.encode(rules)
+	}
+
+	/// Decodes the rules from their JSON data representation.
+	///
+	/// - Parameter data: The JSON data of the rules.
+	/// - Returns: The decoded rules.
+	static func decode(from data: Data) throws -> SavedGameRules {
+		let decoder = JSONDecoder()
+		return try decoder.decode(SavedGameRules.self, from: data)
+	}
+}
+
 /// A snapshot of a game board configuration: dimensions, suspects and cell disposition.
 struct SavedGameSnapshot: Codable {
 	/// The number of rows of the saved board.
@@ -226,6 +290,8 @@ struct SavedGameSnapshot: Codable {
 	var suspectsNumber: Int
 	/// The cells of the saved board, indexed first by row and then by column.
 	var cells: [[SavedGameCell]]
+	/// The rules of the saved game, if any were introduced.
+	var rules: SavedGameRules? = nil
 }
 
 extension SavedGameSnapshot {

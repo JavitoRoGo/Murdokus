@@ -33,11 +33,11 @@ struct RulesValidationTests {
 
     @Test("Las reglas con una víctima única deben declararse válidas")
     func validRulesDeclareTheGameAsValid() async {
-        engine.setupGameWith(rows: 2, columns: 3, suspectsNumber: 1, colors: 1)
+        engine.setupGameWith(rows: 2, columns: 2, suspectsNumber: 1, colors: 1)
         paintZone(0, atRow: 0, col: 0)
         rulesEngine.updateSuspectRulesText("A estaba en la zona roja")
         rulesEngine.ruleInterpreter = StubRuleInterpreter(
-            rules: [GameRule(person: .victim, target: .zone(ZoneID(index: 0, name: "rojo")), comparison: .equal, relation: .inZone)]
+            rules: [GameRule(person: .suspect("A"), target: .zone(ZoneID(index: 0, name: "rojo")), comparison: .equal, relation: .inZone)]
         )
 
         await validateRules()
@@ -52,7 +52,7 @@ struct RulesValidationTests {
         paintZone(0, atRow: 0, col: 1)
         rulesEngine.updateSuspectRulesText("A estaba en la zona roja")
         rulesEngine.ruleInterpreter = StubRuleInterpreter(
-            rules: [GameRule(person: .victim, target: .zone(ZoneID(index: 0, name: "rojo")), comparison: .equal, relation: .inZone)]
+            rules: [GameRule(person: .suspect("A"), target: .zone(ZoneID(index: 0, name: "rojo")), comparison: .equal, relation: .inZone)]
         )
 
         await validateRules()
@@ -86,6 +86,21 @@ struct RulesValidationTests {
 
         #expect(rulesEngine.rulesValidation == .invalid)
         #expect(!rulesEngine.interpretationIssues.isEmpty)
+    }
+
+    @Test("RulesEngine rechaza reglas de víctima emitidas por un intérprete")
+    func victimSubjectRulesFromInterpreterAreRejected() async {
+        engine.setupGameWith(rows: 2, columns: 2, suspectsNumber: 1, colors: 1)
+        rulesEngine.updateSuspectRulesText("A estaba en la zona roja")
+        rulesEngine.ruleInterpreter = StubRuleInterpreter(
+            rules: [GameRule(person: .victim, target: .zone(ZoneID(index: 0, name: "rojo")), comparison: .equal, relation: .inZone)]
+        )
+
+        await validateRules()
+
+        #expect(rulesEngine.rulesValidation == .invalid)
+        #expect(rulesEngine.parsedRules.isEmpty)
+        #expect(rulesEngine.interpretationIssues.contains { $0.kind == .unknownText })
     }
 
     @Test("Limpiar RulesEngine reinicia sus reglas sin depender de GridEngine")
