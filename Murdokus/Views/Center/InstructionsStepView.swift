@@ -44,7 +44,7 @@ struct InstructionsStepView: View {
                 } label: {
                     if rulesEngine.rulesValidation == .valid {
                         Text("Comenzar")
-                            .font(.largeTitle)
+                            .font(.title)
                     } else {
                         Text("Añadir o corregir reglas")
                     }

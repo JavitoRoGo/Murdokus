@@ -77,6 +77,27 @@ final class RulesEngine {
 		rulesValidation = .none
 	}
 	
+	// MARK: - Display
+	
+	/// The rules texts validated for the current puzzle, formatted for display.
+	///
+	/// The suspect and the general rules texts are trimmed and joined into a single
+	/// string, so they can be rendered as one read-only text in the game session.
+	///
+	/// - Returns: The validated rules text, or an empty string when no rules were introduced.
+	var validatedRulesText: String {
+		var lines: [String] = []
+		let suspectText = suspectRulesText.trimmingCharacters(in: .whitespacesAndNewlines)
+		if !suspectText.isEmpty {
+			lines.append(suspectText)
+		}
+		let generalText = generalRulesText.trimmingCharacters(in: .whitespacesAndNewlines)
+		if !generalText.isEmpty {
+			lines.append(generalText)
+		}
+		return lines.joined(separator: "\n")
+	}
+
 	// MARK: - Validation
 	
 	/// Validates the rules texts introduced by the player.

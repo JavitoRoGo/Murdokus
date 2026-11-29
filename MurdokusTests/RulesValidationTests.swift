@@ -134,4 +134,17 @@ struct RulesValidationTests {
         #expect(rulesEngine.rulesValidation == .none)
         #expect(rulesEngine.parsedRules.isEmpty)
     }
+
+    @Test("El texto de las reglas validadas une las reglas de sospechosos y las generales")
+    func validatedRulesTextJoinsSuspectAndGeneralRules() {
+        rulesEngine.updateSuspectRulesText("A estaba junto a una planta")
+        rulesEngine.updateGeneralRulesText("Ningún sospechoso estaba junto a una estantería")
+
+        #expect(rulesEngine.validatedRulesText == "A estaba junto a una planta\nNingún sospechoso estaba junto a una estantería")
+    }
+
+    @Test("El texto de las reglas validadas está vacío cuando no se introducen reglas")
+    func validatedRulesTextIsEmptyWhenNoRulesAreDeclared() {
+        #expect(rulesEngine.validatedRulesText.isEmpty)
+    }
 }

@@ -9,6 +9,7 @@ import SwiftUI
 
 struct ElementsView: View {
 	@Environment(GridEngine.self) private var engine
+	@Environment(RulesEngine.self) private var rulesEngine
 	@Environment(SavedGamesStore.self) private var savedGamesStore
 
 	@State private var showingSaveSheet = false
@@ -29,6 +30,10 @@ struct ElementsView: View {
 				HStack {
 					SingleElementView(object: MurdokuObject(name: "Casilla bloqueada", element: .xMark))
 					SingleElementView(object: MurdokuObject(name: "Víctima", element: .victim))
+				}
+				if rulesEngine.rulesValidation == .valid {
+					ValidatedRulesView()
+						.padding(.top, 12)
 				}
 			} else {
 				switch engine.setupStep {
@@ -65,7 +70,8 @@ struct ElementsView: View {
 }
 
 #Preview {
-    ElementsView()
-        .environment(GridEngine())
-        .environment(SavedGamesStore.preview)
+	ElementsView()
+		.environment(GridEngine())
+		.environment(RulesEngine())
+		.environment(SavedGamesStore.preview)
 }
