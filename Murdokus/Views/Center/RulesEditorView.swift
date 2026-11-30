@@ -91,6 +91,7 @@ struct RulesEditorView: View {
                 .disabled(isInterpreting)
 
                 Button("Comenzar") {
+                    engine.updateRules(parsed: rulesEngine.parsedRules, general: rulesEngine.generalParsedRules)
                     engine.startGameSession()
                     dismiss()
                 }

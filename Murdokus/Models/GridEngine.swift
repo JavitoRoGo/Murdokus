@@ -59,6 +59,28 @@ final class GridEngine {
 	var isSolved: Bool = false
 	/// The time in seconds it took to solve the current game session, if solved.
 	var solvedTime: TimeInterval? = nil
+	
+	/// The person-scoped rules parsed from the player's rule texts, used to verify
+	/// the victim placement at the end of the game.
+	var parsedRules: [GameRule] = []
+	
+	/// The general rules parsed from the player's rule texts, used to verify
+	/// the victim placement at the end of the game.
+	var generalParsedRules: [GeneralRule] = []
+	
+	/// The feedback of the last victim placement verification.
+	var victimFeedback: VictimFeedback = .none
+	
+	/// The feedback result of verifying the victim placement.
+	enum VictimFeedback: Equatable {
+		/// No verification has been performed yet.
+		case none
+		/// The victim placement satisfied all the rules.
+		case correct
+		/// The victim placement did not satisfy all the rules.
+		case incorrect
+	}
+	
 	/// The stack of user actions that can be reverted through undo.
 	var undoStack: [UndoEntry] = []
 	/// Represents an entry in the undo history of the game, capturing the data needed to revert a past action.
@@ -432,9 +454,28 @@ final class GridEngine {
 		}
 		
 		if package.object.element == .victim {
-			pauseTimer()
-			isSolved = true
-			solvedTime = elapsedTime
+			guard allSuspectsPlaced else {
+				// Not all suspects are placed yet: reject the victim placement.
+				cells[toRow][col].elements.removeAll { $0.id == package.object.id }
+				victimFeedback = .incorrect
+				return addedXMarks
+			}
+			
+			// Build the complete assignment and evaluate all parsed rules.
+			let context = BoardContextBuilder.context(from: self)
+			let assignment = buildAssignment()
+			
+			let rulesHold = parsedRules.allSatisfy { $0.isSatisfied(by: context, assignment: assignment) }
+				&& RuleEvaluator.isSatisfied(generalParsedRules, context: context, assignment: assignment)
+			
+			if rulesHold {
+				pauseTimer()
+				isSolved = true
+				solvedTime = elapsedTime
+				victimFeedback = .correct
+			} else {
+				victimFeedback = .incorrect
+			}
 		}
 		return addedXMarks
 	}
@@ -596,5 +637,52 @@ final class GridEngine {
 		self.isSolved = false
 		self.solvedTime = solveTime
 		self.undoStack.removeAll()
+		
+		if let savedRules = snapshot.rules {
+			self.parsedRules = savedRules.parsedRules ?? []
+			self.generalParsedRules = []
+		}
+	}
+	
+	/// Synchronises the parsed rules from the rules engine so they can be used
+	/// to verify the victim placement at the end of the game.
+	///
+	/// - Parameters:
+	///   - parsed: The person-scoped rules interpreted from the player's texts.
+	///   - general: The general rules interpreted from the player's texts.
+	func updateRules(parsed: [GameRule], general: [GeneralRule]) {
+		parsedRules = parsed
+		generalParsedRules = general
+		victimFeedback = .none
+	}
+	
+	/// Removes the victim from the board and clears the verification feedback,
+	/// allowing the player to try again after an incorrect placement.
+	func removeVictim() {
+		for row in 0..<rows {
+			for col in 0..<columns {
+				cells[row][col].elements.removeAll { $0.element == .victim }
+			}
+		}
+		victimFeedback = .none
+	}
+	
+	/// Builds the assignment of persons to cells from the current board state.
+	///
+	/// - Returns: A dictionary mapping each placed person (suspects and victim) to its cell.
+	private func buildAssignment() -> [RulePerson: CellKey] {
+		var assignment: [RulePerson: CellKey] = [:]
+		for row in 0..<rows {
+			for col in 0..<columns {
+				for object in cells[row][col].elements {
+					if object.element == .suspect, let letter = object.capitalLetter {
+						assignment[.suspect(letter)] = CellKey(row: row, col: col)
+					} else if object.element == .victim {
+						assignment[.victim] = CellKey(row: row, col: col)
+					}
+				}
+			}
+		}
+		return assignment
 	}
 }

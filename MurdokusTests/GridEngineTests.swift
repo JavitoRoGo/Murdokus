@@ -209,6 +209,9 @@ struct GridEngineTests {
 		engine.handleTimer(.start)
 		#expect(engine.isTimerRunning == true)
 		
+		let suspect = MurdokuObject(name: "Sospechoso A", element: .suspect, capitalLetter: "A")
+		engine.handleIntent(.move(package: MurdokuTransferPackage(object: suspect, sourceRow: -1, sourceCol: -1), destinationRow: 0, destinationCol: 0))
+		
 		let victim = MurdokuObject(name: "Víctima", element: .victim)
 		engine.handleIntent(.move(package: MurdokuTransferPackage(object: victim, sourceRow: -1, sourceCol: -1), destinationRow: 1, destinationCol: 1))
 		
@@ -219,6 +222,9 @@ struct GridEngineTests {
 	func victimPlacementMarksSolved() {
 		engine.setupGameWith(rows: 3, columns: 3, suspectsNumber: 1, colors: 1)
 		engine.handleTimer(.start)
+		
+		let suspect = MurdokuObject(name: "Sospechoso A", element: .suspect, capitalLetter: "A")
+		engine.handleIntent(.move(package: MurdokuTransferPackage(object: suspect, sourceRow: -1, sourceCol: -1), destinationRow: 0, destinationCol: 0))
 		
 		let victim = MurdokuObject(name: "Víctima", element: .victim)
 		engine.handleIntent(.move(package: MurdokuTransferPackage(object: victim, sourceRow: -1, sourceCol: -1), destinationRow: 1, destinationCol: 1))
@@ -231,6 +237,9 @@ struct GridEngineTests {
 	func resetGameClearsSolvedState() {
 		engine.setupGameWith(rows: 3, columns: 3, suspectsNumber: 1, colors: 1)
 		engine.handleTimer(.start)
+		
+		let suspect = MurdokuObject(name: "Sospechoso A", element: .suspect, capitalLetter: "A")
+		engine.handleIntent(.move(package: MurdokuTransferPackage(object: suspect, sourceRow: -1, sourceCol: -1), destinationRow: 0, destinationCol: 0))
 		
 		let victim = MurdokuObject(name: "Víctima", element: .victim)
 		engine.handleIntent(.move(package: MurdokuTransferPackage(object: victim, sourceRow: -1, sourceCol: -1), destinationRow: 1, destinationCol: 1))

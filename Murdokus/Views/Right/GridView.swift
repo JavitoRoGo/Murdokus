@@ -28,6 +28,19 @@ struct GridView: View {
                             }
                             .buttonStyle(.bordered)
                         }
+                        
+                        if case .correct = engine.victimFeedback {
+                            VictimFeedbackBannerView(message: "¡Correcto!", isCorrect: true)
+                        } else if case .incorrect = engine.victimFeedback {
+                            VStack(spacing: 8) {
+                                VictimFeedbackBannerView(message: "La solución no es correcta", isCorrect: false)
+                                Button("Reintentar") {
+                                    engine.removeVictim()
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                        }
+                        
                         TimerView()
                     }
                     Divider()

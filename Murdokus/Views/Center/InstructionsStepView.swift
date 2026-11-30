@@ -37,6 +37,7 @@ struct InstructionsStepView: View {
 
                 Button {
                     if rulesEngine.rulesValidation == .valid {
+                        engine.updateRules(parsed: rulesEngine.parsedRules, general: rulesEngine.generalParsedRules)
                         startGame()
                     } else {
                         showingRulesEditor = true
